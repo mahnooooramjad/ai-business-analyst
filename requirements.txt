@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+langchain
+langchain-openai
+langchain-community
+langchain-chroma
+langgraph
+langchain-experimental
+pandas
+matplotlib
+openpyxl
+pypdf
+python-dotenv
+chromadb
+pytest
