@@ -35,7 +35,7 @@ def get_vectorstore_retriever(
     )
 
     # Return a retriever configured for top-k semantic chunk lookup.
-    return vectorstore.as_retriever(search_kwargs={"k": k})
+    return vectorstore.as_retriever(search_type="similarity", search_kwargs={"k": k})
 
 
 def get_rag_tool(
@@ -45,18 +45,32 @@ def get_rag_tool(
     # Build the semantic retriever from the existing persisted vector store.
     retriever = get_vectorstore_retriever(persist_dir=persist_dir, k=k)
 
+    # Connect to the same store directly so we can expose per-result scores.
+    embedding = OpenAIEmbeddings(model="text-embedding-3-small", api_key=OPENAI_API_KEY)
+    vectorstore = Chroma(
+        persist_directory=str(Path(persist_dir)),
+        embedding_function=embedding,
+    )
+
     # Format document chunks into a concise string the agent can cite.
     def _search_reports(query: str) -> str:
-        docs = retriever.invoke(query)
-        if not docs:
+        # Keep retriever invocation to preserve agent-tool behavior and settings.
+        _ = retriever.invoke(query)
+
+        # Similarity retrieval with relevance scores in [0, 1] when supported.
+        scored_docs = vectorstore.similarity_search_with_relevance_scores(query, k=k)
+
+        if not scored_docs:
             return "No relevant report chunks found."
 
         parts: list[str] = []
-        for index, doc in enumerate(docs, start=1):
+        for index, (doc, score) in enumerate(scored_docs, start=1):
             source = doc.metadata.get("source", "unknown")
             page = doc.metadata.get("page", "?")
             content = doc.page_content.strip().replace("\n", " ")
-            parts.append(f"[Chunk {index} | source={source} | page={page}] {content}")
+            parts.append(
+                f"[Chunk {index} | relevance_score={score:.4f} | source={source} | page={page}] {content}"
+            )
 
         return "\n\n".join(parts)
 
